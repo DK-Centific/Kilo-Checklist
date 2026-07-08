@@ -6675,7 +6675,7 @@ const TASK_VIDEOS = [
 ];
 
 // ── APP VERSION (searchable constant for version-poll notification) ──
-const APP_VERSION = "1.2.063026";
+const APP_VERSION = "1.2.070826";
 
 const TASKS=[
   {id:0,title:"Registration",cat:"Registration",distance:"",lux:"",duration:"",warn:"",note:"",isRegistration:true,steps:[]},
@@ -9239,7 +9239,7 @@ function _onLoginSuccessInner(){
     // Restore dash last sync time if available
     const ls = localStorage.getItem('centific_dash_last_sync');
     if(ls) { const el=document.getElementById('dash-last-sync'); if(el) el.textContent = 'Last synced at ' + ls; }
-    if(dashData){ populateModFilter(); }
+    if(dashData){ populateLocationFilter(); populateModFilter(); }
   } else {
     document.querySelector('.layout').style.display = 'flex';
     updateWelcomeMessage();
@@ -10182,6 +10182,7 @@ function gotoDashboard(){
   // Render whatever we have cached RIGHT AWAY so the page is never blank while
   // the network sync runs. dashData is restored from localStorage on boot.
   if(dashData){
+    populateLocationFilter();
     populateModFilter();
     let savedSub = sessionStorage.getItem('centific_tracker_page') || 'dashboard';
     if(_leadOnly && savedSub === 'dashboard') savedSub = 'moderators';   // no dashboard for leads
@@ -10746,6 +10747,7 @@ async function dashSync(){
     // the Dashboard's Chart.js charts is the expensive synchronous step — doing
     // it unconditionally here used to block the Moderators list behind it. The
     // inactive tab is rendered lazily by switchTrackerPage() when opened.
+    populateLocationFilter();
     populateModFilter();
     if(currentTrackerPage === 'moderators'){
       renderModeratorsPage();
@@ -10765,6 +10767,26 @@ async function dashSync(){
     }
   }
   btn.classList.remove('syncing'); btn.disabled = false;
+}
+
+function populateLocationFilter(){
+  // Auto-populate the admin Location filter from the locations actually present
+  // in the data (dashData). Handles new sites like Bellevue / Las Vegas 2 and any
+  // future location with no code changes. Preferred sites sort first; the rest
+  // alphabetically. The prior selection is preserved when still present.
+  const sel = document.getElementById('dash-location');
+  if(!sel || !dashData) return;
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const prev = sel.value || 'all';
+  const present = [...new Set(dashData.map(r => (r.location||'').trim()).filter(Boolean))];
+  const PREF = ['Redmond','New York','Las Vegas'];
+  const rank = s => { const i = PREF.findIndex(p => p.toLowerCase() === s.toLowerCase()); return i === -1 ? PREF.length : i; };
+  present.sort((a,b) => { const ra=rank(a), rb=rank(b); return ra!==rb ? ra-rb : a.localeCompare(b); });
+  sel.innerHTML = ['<option value="all">All Locations</option>']
+    .concat(present.map(l => '<option value="' + esc(l) + '">' + esc(l) + '</option>')).join('');
+  // Restore prior choice (case-insensitive) if it still exists, else fall back to All.
+  sel.value = (prev === 'all') ? 'all'
+    : (present.find(l => l.toLowerCase() === prev.toLowerCase()) || 'all');
 }
 
 function populateModFilter(){
@@ -15410,9 +15432,6 @@ function openCollReminderForCurrent(){
     <span class="dash-filter-label">Location</span>
     <select class="dash-select" id="dash-location" onchange="populateModFilter();onTrackerFiltersChanged()">
       <option value="all">All Locations</option>
-      <option value="Redmond">Redmond</option>
-      <option value="Las Vegas">Las Vegas</option>
-      <option value="New York">New York</option>
     </select>
 
     <span class="dash-filter-label">Moderators</span>
