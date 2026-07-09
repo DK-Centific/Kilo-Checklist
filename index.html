@@ -1704,6 +1704,25 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 .file-transfer-icon svg{width:28px;height:28px;stroke:var(--blue,#3b82f6);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .file-transfer-title{font-size:20px;font-weight:600;letter-spacing:-0.03em;color:var(--text);margin-bottom:10px}
 .file-transfer-body{font-size:14px;color:var(--text2);line-height:1.6;margin-bottom:18px;letter-spacing:-0.01em}
+.file-transfer-field{text-align:left;margin-bottom:16px}
+.file-transfer-label{display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:6px;letter-spacing:-0.01em}
+.file-transfer-select{
+  width:100%;box-sizing:border-box;
+  background:var(--input-bg,var(--bg2));border:.5px solid var(--border-strong);
+  border-radius:var(--r);padding:11px 13px;
+  font-family:var(--font);font-size:14px;color:var(--text);
+  outline:none;cursor:pointer;transition:border-color .15s,box-shadow .15s;
+}
+.file-transfer-select:focus{border-color:var(--pink)}
+.file-transfer-select.error{border-color:var(--red);box-shadow:0 0 0 3px rgba(239,68,68,.14)}
+.file-transfer-reminder{
+  display:flex;gap:8px;align-items:flex-start;text-align:left;
+  margin:0 0 14px;padding:11px 14px;
+  background:rgba(245,158,11,.12);border:.5px solid rgba(245,158,11,.4);
+  border-radius:var(--r);font-size:12.5px;line-height:1.5;color:var(--text2);
+}
+.file-transfer-reminder strong{color:var(--text)}
+.file-transfer-reminder svg{width:16px;height:16px;flex-shrink:0;margin-top:1px;stroke:var(--amber,#f59e0b);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .file-transfer-filename-box{
   font-family:'Courier New',monospace;font-size:14px;
   background:var(--bg2);border:.5px solid var(--border-strong);
@@ -9954,6 +9973,18 @@ function completeRegistrationLegacy(){
     showToast('Please complete all steps first');
     return;
   }
+  // Participant ID is REQUIRED — Registration cannot be completed/skipped without it.
+  const pidEl = document.getElementById('g-participant');
+  const pid = pidEl ? String(pidEl.value || '').trim() : '';
+  if(!pid){
+    showToast('Enter the Participant ID before completing Registration');
+    if(pidEl){
+      pidEl.style.borderColor = 'var(--red)';
+      try { pidEl.scrollIntoView({behavior:'smooth', block:'center'}); } catch(_){}
+      try { pidEl.focus(); } catch(_){}
+    }
+    return;
+  }
   // Registration is TASKS index 0 — open the review reminder, then mark complete
   pendingCompleteIdx = 0;
   pendingRegistrationComplete = true;
@@ -12103,23 +12134,53 @@ function showSessionComplete(){
   } catch(e){ console.warn('[FileTransfer] Could not read inventory set', e); }
 
   const fileNameSpan = document.getElementById('transfer-filename');
-  if(fileNameSpan){
-    fileNameSpan.textContent = pid + '_' + phoneModel;
-  }
-  // Hide the "replace phonemodel" hint if we actually filled it
-  const hint = document.getElementById('file-transfer-hint');
-  if(hint){
-    if(phoneModel === 'phonemodel'){
-      hint.style.display = 'block';
-    } else {
-      hint.style.display = 'none';
+  const modelSel = document.getElementById('transfer-phone-model');
+  if(fileNameSpan) fileNameSpan.dataset.pid = pid;
+  // Pre-select the dropdown when the auto-resolved model matches a known option
+  // (case-insensitive); otherwise leave it blank so the moderator must choose.
+  let preset = '';
+  if(modelSel){
+    if(phoneModel && phoneModel !== 'phonemodel'){
+      const opt = [...modelSel.options].find(o => o.value && o.value.toLowerCase() === phoneModel.toLowerCase());
+      if(opt) preset = opt.value;
     }
+    modelSel.value = preset;
+    modelSel.classList.remove('error');
   }
+  if(fileNameSpan){
+    fileNameSpan.textContent = pid + '_' + (preset || 'phonemodel');
+  }
+  // Hint shows only until a model is chosen
+  const hint = document.getElementById('file-transfer-hint');
+  if(hint) hint.style.display = preset ? 'none' : 'block';
   document.getElementById('file-transfer-overlay').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
 
+// Live-update the filename as the moderator picks a phone model. The dropdown
+// is the source of truth; pid is stashed on the filename span's dataset.
+function onTransferModelChange(){
+  const sel  = document.getElementById('transfer-phone-model');
+  const span = document.getElementById('transfer-filename');
+  if(!sel || !span) return;
+  const pid = span.dataset.pid || 'PID';
+  const model = sel.value;
+  span.textContent = pid + '_' + (model || 'phonemodel');
+  sel.classList.remove('error');
+  const hint = document.getElementById('file-transfer-hint');
+  if(hint) hint.style.display = model ? 'none' : 'block';
+}
+
 function onFileTransferred(){
+  // Phone model is REQUIRED — block until one is selected.
+  const modelSel = document.getElementById('transfer-phone-model');
+  if(modelSel && !modelSel.value){
+    showToast('Select the phone model first');
+    modelSel.classList.add('error');
+    try { modelSel.scrollIntoView({behavior:'smooth', block:'center'}); } catch(_){}
+    try { modelSel.focus(); } catch(_){}
+    return;
+  }
   // User has transferred the file — show the Clear-participants reminder FIRST.
   // Confirming it (confirmClearParticipants) advances to the Session Complete screen.
   document.getElementById('file-transfer-overlay').classList.add('hidden');
@@ -15605,9 +15666,30 @@ function openCollReminderForCurrent(){
     <div class="file-transfer-body">
       Please ensure to transfer the video recording from Phone registration to the laptop and rename it following this format:
     </div>
+    <div class="file-transfer-field">
+      <label class="file-transfer-label" for="transfer-phone-model">Phone model <span style="color:var(--red)">*</span></label>
+      <select id="transfer-phone-model" class="file-transfer-select" onchange="onTransferModelChange()">
+        <option value="">Select phone model…</option>
+        <option>MotoGPower2024</option>
+        <option>Redmi9A</option>
+        <option>SamsungGalaxyA03</option>
+        <option>SamsungGalaxyUltra2024</option>
+        <option>GooglePixel8A</option>
+        <option>iPhone13</option>
+        <option>iPhone16Pro</option>
+        <option>GooglePixel9Pro</option>
+        <option>ASUSROG9Pro</option>
+        <option>NothingPhone</option>
+        <option>Other_Phone</option>
+      </select>
+    </div>
     <div class="file-transfer-filename-box">
       <span id="transfer-filename">PID_phonemodel</span>
       <span class="file-transfer-ext">.mp4</span>
+    </div>
+    <div class="file-transfer-reminder">
+      <svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><line x1="12" y1="9" x2="12" y2="14"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/></svg>
+      <span>Ensure to cross-check the <strong>PID screenshot</strong> against the <strong>PID here</strong> so there are no typos.</span>
     </div>
     <div class="file-transfer-hint" id="file-transfer-hint">Replace <code>phonemodel</code> with the actual phone model (e.g. iPhone15)</div>
     <a href="https://digitaltechedge.sharepoint.com/:w:/r/sites/ProjectKiloModerators/Shared%20Documents/Learning%20Material/Moderators%20Training%20and%20Resources/Kilo%20DC%20Moderator%20Workflow.docx?d=w052b6173af6049889416329175b457ed&csf=1&web=1&e=UQxBZR&nav=eyJoIjoiNzU4NzUxODE0In0" target="_blank" rel="noopener noreferrer" class="file-transfer-doc-link">
