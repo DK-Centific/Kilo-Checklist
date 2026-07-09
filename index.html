@@ -6694,7 +6694,7 @@ const TASK_VIDEOS = [
 ];
 
 // ── APP VERSION (searchable constant for version-poll notification) ──
-const APP_VERSION = "1.2.070826";
+const APP_VERSION = "1.2.070926";
 
 const TASKS=[
   {id:0,title:"Registration",cat:"Registration",distance:"",lux:"",duration:"",warn:"",note:"",isRegistration:true,steps:[]},
@@ -10923,9 +10923,15 @@ function getSelectedMods(){
 
 function getFilteredData(){
   if(!dashData||!dashData.length) return [];
-  const period   = document.getElementById('dash-period').value;
-  const location = document.getElementById('dash-location').value;
-  const selMods  = getSelectedMods();
+  // Null-guard the filter controls. populateLocationFilter()/populateModFilter()
+  // rebuild these selects on every sync; a render firing during that window would
+  // hit a momentarily-absent element and throw — blanking the tab. Fall back to
+  // safe defaults ('all' / no mod filter) instead of crashing.
+  const periodEl = document.getElementById('dash-period');
+  const locEl    = document.getElementById('dash-location');
+  const period   = periodEl ? periodEl.value : 'all';
+  const location = locEl ? locEl.value : 'all';
+  const selMods  = (typeof getSelectedMods === 'function') ? getSelectedMods() : [];
   const now = new Date();
   const fmt = (dt) => dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
   const todayStr = fmt(now);
@@ -10993,6 +10999,19 @@ function onPeriodVisibilityOnly(){
 }
 
 function renderDashboard(){
+  // Error boundary: a throw here (missing filter element, chart init, bad row)
+  // used to leave the tab BLANK with no recovery — and because async .finally()
+  // re-renders are uncaught, one bad render poisoned all later ones. Catch it,
+  // log the real error (so the exact cause stays diagnosable), and show a
+  // recoverable notice instead of a blank pane.
+  try { _renderDashboardCore(); }
+  catch(e){
+    console.error('[Dashboard] render failed — kept recoverable instead of blank:', e);
+    const b = document.getElementById('dash-body');
+    if(b) b.innerHTML = '<div class="dash-empty"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="7,12 10,8 13,11 16,7"/></svg><p>Couldn\u2019t render the dashboard. Click Sync to retry.</p><p style="font-size:11px;opacity:.6;margin-top:6px">' + escapeHtml((e && e.message) || 'error') + '</p></div>';
+  }
+}
+function _renderDashboardCore(){
   // Don't render if dashboard page isn't visible — charts need dimensions
   const dp = _el('dashboard-page');
   if(!dp || !dp.classList.contains('visible')) return;
@@ -11556,6 +11575,17 @@ function computeAvgTaskCompletionTime(data){
 
 
 function renderModeratorsPage(){
+  // Error boundary — see renderDashboard(). The async ratings/QA-link loaders
+  // re-invoke this via .finally() a while after the page opens (PA latency ≈ the
+  // "few minutes"); an uncaught throw there blanked the tab permanently.
+  try { _renderModeratorsPageCore(); }
+  catch(e){
+    console.error('[Moderators] render failed — kept recoverable instead of blank:', e);
+    const c = document.getElementById('mods-grid-container');
+    if(c) c.innerHTML = '<div class="mods-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg><p>Couldn\u2019t render moderators. Click Sync to retry.</p><p style="font-size:11px;opacity:.6;margin-top:6px">' + escapeHtml((e && e.message) || 'error') + '</p></div>';
+  }
+}
+function _renderModeratorsPageCore(){
   if(!dashData || !dashData.length) return;
   const container = document.getElementById('mods-grid-container');
   if(!container) return;
@@ -14643,6 +14673,10 @@ function openRatingModal(modName, modLoginId){
   renderRatingScale();
   // Reset notes each open
   const nt = document.getElementById('rt-notes'); if(nt) nt.value = '';
+  // Reset the submit button — the success path leaves it disabled+spinner, so a
+  // fresh open must restore it or it appears permanently stuck in "Submitting…".
+  const sbtn = document.getElementById('rt-submit-btn');
+  if(sbtn){ sbtn.disabled = false; sbtn.innerHTML = 'Submit Rating'; }
   ov.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
@@ -14746,6 +14780,10 @@ async function submitRating(){
   } catch(err){
     console.error('[Rating] Submit error:', err);
     if(errEl) errEl.textContent = 'Failed: ' + (err.message || 'try again');
+  } finally {
+    // ALWAYS restore the button. Previously the success path skipped this, so the
+    // button stayed disabled with the "Submitting…" spinner and the next open of
+    // the modal showed a dead/stuck button.
     if(btn){ btn.disabled = false; btn.innerHTML = 'Submit Rating'; }
   }
 }
