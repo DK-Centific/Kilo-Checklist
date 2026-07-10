@@ -10756,15 +10756,34 @@ async function dashSync(){
       console.warn('[Dashboard] ' + dashData.length + ' rows returned (= ' + (dashData.length/PA_PAGE_SIZE) + ' x 256, an exact PA page boundary). The table is almost certainly larger and the newest rows are being truncated at the read flow pagination threshold. Raise that threshold above the table size (max 100000), or switch to server-side date filtering.');
       showToast('\u26a0 ' + dashData.length.toLocaleString() + ' rows likely truncated by PA pagination — raise the read flow threshold. See console.');
     }
-    localStorage.setItem('centific_dash_data', JSON.stringify(dashData));
+    // Offline cache (NON-CRITICAL). The append-only table can outgrow the ~5MB
+    // localStorage quota. A failed cache write must NOT abort an otherwise-
+    // successful sync: dashData is already in memory and the cloud is the source
+    // of truth. Isolate it — on overflow, drop the stale key, flag it, and keep
+    // going so the dashboard still renders instead of falling into the catch as
+    // a bogus "Sync failed". (Previously this setItem was inside the main try,
+    // so QuotaExceededError wrongly reported the whole sync as failed.)
+    window._dashCacheSkipped = false;
+    try {
+      localStorage.setItem('centific_dash_data', JSON.stringify(dashData));
+    } catch(cacheErr){
+      window._dashCacheSkipped = true;
+      // Remove any stale prior copy so a later page load can't show outdated data.
+      try { localStorage.removeItem('centific_dash_data'); } catch(_){}
+      console.warn('[Dashboard] Offline cache skipped — ' + dashData.length.toLocaleString() +
+        ' rows exceed the localStorage quota (' + (cacheErr && cacheErr.name || 'error') + '). ' +
+        'The dashboard works normally this session; after a page refresh, click Sync to reload. ' +
+        'Durable fix: server-side date filtering to shrink the payload.');
+    }
     const now = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
-    localStorage.setItem('centific_dash_last_sync', now);
+    try { localStorage.setItem('centific_dash_last_sync', now); } catch(_){}
     const syncEl = document.getElementById('dash-last-sync');
     if(syncEl){
       // Always show the raw row count next to the sync time. If we hit a
       // pagination boundary, append a visible (not console-only) warning.
       const countTxt = dashData.length.toLocaleString() + ' rows';
       syncEl.textContent = 'Synced at ' + now + ' \u00b7 ' + countTxt;
+      if(window._dashCacheSkipped) syncEl.textContent += ' \u00b7 not cached (too large)';
       if(window._dashTruncated){
         syncEl.textContent += ' \u26a0 possibly truncated';
         syncEl.style.color = 'var(--amber)';
