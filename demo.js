@@ -57,11 +57,11 @@
       '<button type="button" data-v="checklist">Checklist app</button>';
     var css = document.createElement('style');
     css.textContent =
-      '#demoViewSwitch{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:4px;' +
+      '#demoViewSwitch{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:4px;' +
       'padding:4px;border-radius:999px;background:rgba(20,21,24,.88);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 10px 30px -8px rgba(0,0,0,.6);' +
-      '-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:600 13px/1 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}' +
+      '-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:600 14px/1 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}' +
       '#demoViewSwitch .dvs-tag{padding:0 8px 0 10px;color:#E6C35C;letter-spacing:.12em;text-transform:uppercase;font-size:10px}' +
-      '#demoViewSwitch button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;color:#C9CCD1;transition:background-color .15s ease,color .15s ease}' +
+      '#demoViewSwitch button{all:unset;cursor:pointer;padding:9px 16px;border-radius:999px;color:#C9CCD1;transition:background-color .15s ease,color .15s ease}' +
       '#demoViewSwitch button[aria-pressed="true"]{background:#F2F2F2;color:#1E1F22}' +
       '#demoViewSwitch button:not([aria-pressed="true"]):hover{background:rgba(255,255,255,.1);color:#fff}' +
       '#demoViewSwitch button:focus-visible{outline:2px solid #E6C35C;outline-offset:2px}' +
