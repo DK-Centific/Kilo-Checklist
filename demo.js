@@ -1,7 +1,8 @@
 /*
  * Demo mode for Kilo (index.html?demo=1): for presentations.
  *
- *  - Signs in as an Admin on its own and opens the tracker dashboard.
+ *  - Signs in on its own: as an Admin on the tracker dashboard, or (Checklist app
+ *    button, &view=checklist) as a moderator in the session checklist.
  *  - Every Power Automate call is answered here with made-up sample data
  *    (fictional moderators and participants), so nothing is read from or
  *    written to SharePoint/Excel.
@@ -34,6 +35,56 @@
     clear: function () { this._m.clear(); },
   };
   try { Object.defineProperty(window, 'localStorage', { value: new MemStorage(), configurable: true }); } catch (e) {}
+
+  /* ---------- Two views: the Admin app and the Checklist app (moderators) ---------- */
+  function currentView() {
+    var v = new URLSearchParams(location.search).get('view');
+    try {
+      if (v === 'checklist' || v === 'admin') sessionStorage.setItem(KEY + '-view', v);
+      return sessionStorage.getItem(KEY + '-view') || 'admin';
+    } catch (e) { return v === 'checklist' ? 'checklist' : 'admin'; }
+  }
+  var VIEW = currentView();
+  function addSwitcher() {
+    if (document.getElementById('demoViewSwitch')) return;
+    var bar = document.createElement('div');
+    bar.id = 'demoViewSwitch';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Demo view');
+    bar.innerHTML =
+      '<span class="dvs-tag">Demo</span>' +
+      '<button type="button" data-v="admin">Admin app</button>' +
+      '<button type="button" data-v="checklist">Checklist app</button>';
+    var css = document.createElement('style');
+    css.textContent =
+      '#demoViewSwitch{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:4px;' +
+      'padding:4px;border-radius:999px;background:rgba(20,21,24,.88);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 10px 30px -8px rgba(0,0,0,.6);' +
+      '-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font:600 13px/1 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif}' +
+      '#demoViewSwitch .dvs-tag{padding:0 8px 0 10px;color:#E6C35C;letter-spacing:.12em;text-transform:uppercase;font-size:10px}' +
+      '#demoViewSwitch button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;color:#C9CCD1;transition:background-color .15s ease,color .15s ease}' +
+      '#demoViewSwitch button[aria-pressed="true"]{background:#F2F2F2;color:#1E1F22}' +
+      '#demoViewSwitch button:not([aria-pressed="true"]):hover{background:rgba(255,255,255,.1);color:#fff}' +
+      '#demoViewSwitch button:focus-visible{outline:2px solid #E6C35C;outline-offset:2px}' +
+      '@media (prefers-reduced-motion: reduce){#demoViewSwitch button{transition:none}}';
+    document.head.appendChild(css);
+    bar.querySelectorAll('button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.v === VIEW));
+      b.addEventListener('click', function () {
+        if (b.dataset.v === VIEW) return;
+        // Sign out of the old view: drop the app's per-tab session, keep only the demo flags.
+        try {
+          Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(KEY) !== 0) sessionStorage.removeItem(k); });
+          sessionStorage.setItem(KEY + '-view', b.dataset.v);
+        } catch (e) {}
+        var u = new URL(location.href);
+        u.searchParams.set('demo', '1');
+        u.searchParams.set('view', b.dataset.v);
+        u.hash = '';
+        location.replace(u.toString());
+      });
+    });
+    document.body.appendChild(bar);
+  }
 
   /* ---------- Sample data ---------- */
   var seed = 7041;
@@ -80,13 +131,29 @@
     return rows;
   }
 
+  // Equipment sets the moderator picks from at sign-in.
+  function inventoryRows() {
+    var rows = [];
+    ['Set A', 'Set B', 'Set C'].forEach(function (set, i) {
+      ['Device', 'Tripod', 'Lux meter', 'Measuring tape'].forEach(function (item, j) {
+        rows.push({ SetId: 'KILO-SET-' + (i + 1), Set: set, 'Item Type': item, SerialNumber: 'SN-' + (4100 + i * 10 + j), Location: i === 2 ? 'Bellevue' : 'Redmond' });
+      });
+    });
+    return rows;
+  }
+
   /* ---------- Answer Power Automate locally ---------- */
   function json(body) { return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   function answer(url, init) {
     var body = {};
     try { body = JSON.parse((init && init.body) || '{}'); } catch (e) {}
-    if (body.loginId) return json({ found: true, loginId: body.loginId, modId: 'K-ADMIN', modName: 'Demo Admin', role: 'Admin', location: 'Redmond' });
+    if (body.loginId) {
+      return VIEW === 'checklist'
+        ? json({ found: true, loginId: body.loginId, modId: 'K-101', modName: 'Avery Collins', odName: 'Avery Collins', role: 'Moderator', location: 'Redmond' })
+        : json({ found: true, loginId: body.loginId, modId: 'K-ADMIN', modName: 'Demo Admin', role: 'Admin', location: 'Redmond' });
+    }
     if (/1c8b2684a1ce41da9428dcce00d5bc0f/i.test(url)) return json({ value: dashRows() }); // Dashboard read
+    if (/b2275fce01e94b80a78a6623662d34e5/i.test(url)) return json({ value: inventoryRows() }); // Inventory / devices read
     return json({ value: [], ok: true });
   }
   var realFetch = window.fetch.bind(window);
@@ -108,10 +175,11 @@
     if (!input || typeof window.doLogin !== 'function') return setTimeout(autoLogin, 50);
     var screen = document.getElementById('login-screen');
     if (screen && screen.classList.contains('visible')) {
-      input.value = 'Demo-Kilo';
+      input.value = VIEW === 'checklist' ? 'Avery-Kilo' : 'Demo-Kilo';
       window.doLogin();
     }
-    openDashboard(0);
+    addSwitcher();
+    if (VIEW === 'admin') openDashboard(0);
   }
   function openDashboard(tries) {
     var landing = document.getElementById('admin-landing');
